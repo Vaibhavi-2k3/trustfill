@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import * as XLSX from 'xlsx';
+import { parseAnySpreadsheet } from './docParser.js';
 import type { WorkflowRun } from './types.js';
 
 export interface ParsedSheet {
@@ -34,7 +35,7 @@ export function parseQuestionnaireBuffer(
   fileName: string,
   preferredQuestionCol?: string
 ): ParsedSheet {
-  const wb = XLSX.read(buffer, { type: 'buffer' });
+  const wb = parseAnySpreadsheet(buffer, fileName);
   const sheetName = wb.SheetNames[0];
   const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[sheetName], {
     defval: '',

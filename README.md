@@ -12,7 +12,7 @@ When a growing business sells to larger customers, deals often stall on 100–20
 
 TrustFill solves this end-to-end:
 1. **Upload your company documents** (security policies, architecture overviews, privacy/DPA docs, public FAQs, and past answered spreadsheets).
-2. **Upload the customer's Excel or CSV questionnaire** (auto-detects the question column with a live preview).
+2. **Upload the customer's questionnaire** (Excel, CSV, TSV, PDF, Word `.docx`, or text—TrustFill automatically finds every question).
 3. **Every question is checked and drafted automatically**—catching policy updates, conflicting numbers, and missing details instead of guessing.
 4. **Review, edit, and approve** flagged items in a simple side-by-side drawer with source citations.
 5. **Download the finished Excel workbook** (color-coded with answers, match scores, source citations, conflict notes, reviewer comments, and an **Audit Summary** tab).
@@ -33,7 +33,7 @@ TrustFill solves this end-to-end:
 - **Keyboard-friendly Review Drawer** (`←` / `→` or `J` / `K` to move between questions, `Esc` to close, one-click copy).
 
 ### Intelligent Document Search & Workflow
-- **Hybrid RAG Indexing** ([`server/rag.ts`](server/rag.ts)): Section-aware chunking for `.md`, `.txt`, `.csv`, and `.xlsx` files combining **BM25 keyword search + TF-IDF cosine vector similarity** with security-domain synonym expansion and policy version metadata (`version`, `effective_date`, `supersedes`, `source_policy`).
+- **Hybrid RAG Indexing** ([`server/rag.ts`](server/rag.ts), [`server/docParser.ts`](server/docParser.ts)): Section- and page-aware chunking for **PDF (`.pdf`), Word (`.docx`), Excel (`.xlsx`/`.xls`), CSV/TSV, Markdown (`.md`), plain text (`.txt`), HTML (`.html`/`.htm`), JSON, RTF, and XML** files—combining **BM25 keyword search + TF-IDF cosine vector similarity** with security-domain synonym expansion and policy version metadata (`version`, `effective_date`, `supersedes`, `source_policy`). Also extracts questions directly from uploaded PDF, Word, text, CSV, TSV, or Excel questionnaires!
 - **Stateful LangGraph Pipeline** ([`server/graph.ts`](server/graph.ts)):
   1. `parse_questions` — Normalizes and splits compound multi-part questions
   2. `retrieve_evidence` — Hybrid RAG retrieval across active docs and past RFPs
@@ -91,6 +91,7 @@ npm test
 
 The test suite (`node --test`) covers:
 - Email validation & password policy edge cases (`6+ chars`, uppercase, number, `@` or `_`)
+- Multi-format document parser (PDF, Word `.docx`, HTML, JSON, RTF, XML, TSV, text RFP question extraction)
 - `scrypt` password hashing, JWT signing/tampering, and HMAC-SHA256 webhook verification
 - O(1) LRU TTL cache eviction & prefix invalidation
 - Queue exponential backoff & Dead-Letter Queue (DLQ) routing
@@ -124,7 +125,8 @@ trustfill/
 │   ├── app.ts                      # Express API, auth/RBAC, metrics & error handling
 │   ├── cache.ts                    # TTL + O(1) LRU cache
 │   ├── db.ts                       # SQLite WAL relational schema & transactions
-│   ├── excel.ts                    # .xlsx/.csv parser & styled multi-sheet exporter
+│   ├── docParser.ts                # Multi-format parser (PDF, DOCX, HTML, JSON, RTF, XML, TSV)
+│   ├── excel.ts                    # .xlsx/.csv/.tsv parser & styled multi-sheet exporter
 │   ├── graph.ts                    # @langchain/langgraph StateGraph + interrupt()
 │   ├── llm.ts                      # Local synthesizer + Gemini/OpenAI/Ollama adapter
 │   ├── logger.ts                   # Structured JSON logger with x-request-id

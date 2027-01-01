@@ -1018,7 +1018,7 @@ export default function App() {
                   Upload a Customer Questionnaire
                 </h2>
                 <p className="mt-1 text-xs text-slate-500">
-                  Drop in any Excel or CSV file. TrustFill finds the questions, drafts answers using your company documents, and waits for your approval.
+                  Drop in an Excel, CSV, PDF, Word (.docx), or text file. TrustFill finds the questions, drafts answers using your company documents, and waits for your approval.
                 </p>
 
                 <div
@@ -1044,15 +1044,15 @@ export default function App() {
                     <Upload className="h-6 w-6" />
                   </div>
                   <p className="mt-3 text-sm font-bold text-slate-900">
-                    {uploadFile ? uploadFile.name : 'Drop your .xlsx or .csv file here, or click to browse'}
+                    {uploadFile ? uploadFile.name : 'Drop your file here, or click to browse'}
                   </p>
                   <p className="mt-1 text-xs text-slate-500">
-                    Max 15 MB · Multi-column Excel spreadsheets &amp; CSV supported
+                    Max 25 MB · Supports Excel, CSV, TSV, PDF, Word (.docx), and Text
                   </p>
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".xlsx,.xls,.csv"
+                    accept=".xlsx,.xls,.csv,.tsv,.pdf,.docx,.txt,.md"
                     className="hidden"
                     onChange={(e) => handleSelectUploadFile(e.target.files?.[0] || null)}
                   />
@@ -1157,7 +1157,7 @@ export default function App() {
                   <input
                     ref={kbFileInputRef}
                     type="file"
-                    accept=".md,.txt,.csv,.xlsx"
+                    accept=".pdf,.docx,.xlsx,.xls,.csv,.tsv,.md,.txt,.html,.htm,.json,.rtf,.xml"
                     className="hidden"
                     onChange={(e) => handleKbUpload(e.target.files?.[0] || null)}
                   />
@@ -1168,6 +1168,14 @@ export default function App() {
                     <Upload className="h-3.5 w-3.5" />
                     Add Document
                   </button>
+                </div>
+                <div className="mt-2 flex w-full flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5 text-[10.5px] text-slate-500">
+                  <span className="font-semibold text-slate-600">Supported files:</span>
+                  {['PDF', 'Word (.docx)', 'Excel (.xlsx/.xls)', 'CSV / TSV', 'Markdown', 'Text', 'HTML', 'JSON', 'RTF', 'XML'].map((fmt) => (
+                    <span key={fmt} className="rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-600">
+                      {fmt}
+                    </span>
+                  ))}
                 </div>
               </div>
 

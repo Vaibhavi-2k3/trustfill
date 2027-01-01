@@ -1,6 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as XLSX from 'xlsx';
+import {
+  extractDocumentSections,
+  isSupportedKbFile,
+  isSupportedSpreadsheetFile,
+  parseAnySpreadsheet,
+} from './docParser.js';
 import { KB_DIR } from './env.js';
 import type {
   DocType,
@@ -117,6 +123,10 @@ function inferDocType(fileName: string, metaType?: string): DocType {
   if (lower.includes('dpa') || lower.includes('privacy') || lower.includes('legal')) return 'legal_dpa';
   if (lower.includes('trust') || lower.includes('faq')) return 'trust_center';
   if (lower.includes('policy') || lower.includes('security')) return 'security_policy';
+  if (/\.(pdf)$/i.test(fileName)) return 'security_policy';
+  if (/\.(docx|rtf)$/i.test(fileName)) return 'security_policy';
+  if (/\.(html|htm)$/i.test(fileName)) return 'trust_center';
+  if (/\.(json|xml)$/i.test(fileName)) return 'custom';
   return 'custom';
 }
 
@@ -197,7 +207,7 @@ function chunkSpreadsheet(
   updatedAt: string
 ): { doc: KnowledgeDoc; chunks: DocumentChunk[] } {
   const fileBuffer = fs.readFileSync(fullPath);
-  const wb = XLSX.read(fileBuffer, { type: 'buffer' });
+  const wb = parseAnySpreadsheet(fileBuffer, fileName);
   const sheetName = wb.SheetNames[0];
   const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[sheetName], { defval: '' });
   const docId = path.basename(fileName, path.extname(fileName));
@@ -259,14 +269,14 @@ class HybridRAGIndex {
   private tfidfVectors: Array<Map<string, number>> = [];
   private tfidfNorms: number[] = [];
 
-  public reindex(): { docCount: number; chunkCount: number } {
+  public async reindex(): Promise<{ docCount: number; chunkCount: number }> {
     this.docs = [];
     this.chunks = [];
 
     if (!fs.existsSync(KB_DIR)) fs.mkdirSync(KB_DIR, { recursive: true });
     const files = fs
       .readdirSync(KB_DIR)
-      .filter((f) => /\.(md|txt|csv|xlsx)$/i.test(f))
+      .filter((f) => isSupportedKbFile(f))
       .sort();
 
     for (const fileName of files) {
@@ -274,15 +284,54 @@ class HybridRAGIndex {
       const stat = fs.statSync(fullPath);
       const updatedAt = stat.mtime.toISOString();
 
-      if (/\.(md|txt)$/i.test(fileName)) {
-        const content = fs.readFileSync(fullPath, 'utf-8');
-        const { doc, chunks } = chunkMarkdown(fileName, content, stat.size, updatedAt);
-        this.docs.push(doc);
-        this.chunks.push(...chunks);
-      } else if (/\.(csv|xlsx)$/i.test(fileName)) {
-        const { doc, chunks } = chunkSpreadsheet(fileName, fullPath, stat.size, updatedAt);
-        this.docs.push(doc);
-        this.chunks.push(...chunks);
+      try {
+        if (/\.(md|txt)$/i.test(fileName)) {
+          const content = fs.readFileSync(fullPath, 'utf-8');
+          const { doc, chunks } = chunkMarkdown(fileName, content, stat.size, updatedAt);
+          this.docs.push(doc);
+          this.chunks.push(...chunks);
+        } else if (isSupportedSpreadsheetFile(fileName)) {
+          const { doc, chunks } = chunkSpreadsheet(fileName, fullPath, stat.size, updatedAt);
+          this.docs.push(doc);
+          this.chunks.push(...chunks);
+        } else {
+          // PDF, DOCX, HTML, HTM, JSON, RTF, XML
+          const buffer = fs.readFileSync(fullPath);
+          const sections = await extractDocumentSections(buffer, fileName);
+          const docId = path.basename(fileName, path.extname(fileName));
+          const title = docId.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+          const docType = inferDocType(fileName);
+          const chunks: DocumentChunk[] = sections.map((sec, i) => ({
+            id: `${docId}::${i}`,
+            text: `${sec.heading}\n${sec.text}`,
+            metadata: {
+              docId,
+              fileName,
+              docTitle: title,
+              docType,
+              section: sec.heading,
+              version: '1.0',
+              effectiveDate: updatedAt.slice(0, 10),
+            },
+          }));
+          const doc: KnowledgeDoc = {
+            id: docId,
+            fileName,
+            title,
+            docType,
+            version: '1.0',
+            effectiveDate: updatedAt.slice(0, 10),
+            status: 'active',
+            owner: 'Uploaded Document',
+            chunkCount: chunks.length,
+            sizeBytes: stat.size,
+            updatedAt,
+          };
+          this.docs.push(doc);
+          this.chunks.push(...chunks);
+        }
+      } catch (err) {
+        console.warn(`[RAG] Skipped "${fileName}":`, err instanceof Error ? err.message : err);
       }
     }
 

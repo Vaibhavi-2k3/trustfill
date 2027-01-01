@@ -4,6 +4,13 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import fs from 'node:fs';
 import multer from 'multer';
 import path from 'node:path';
+import {
+  extractDocumentSections,
+  isSupportedKbFile,
+  isSupportedSpreadsheetFile,
+  parseQuestionsFromDocument,
+  SUPPORTED_KB_EXTENSIONS,
+} from './docParser.js';
 import { cache } from './cache.js';
 import { getDb } from './db.js';
 import { getConfig, KB_DIR, ROOT_DIR, SAMPLE_DIR, updateConfig } from './env.js';
@@ -60,7 +67,7 @@ export function createApp() {
 
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 15 * 1024 * 1024 },
+    limits: { fileSize: 25 * 1024 * 1024 },
   });
 
   // Correlation ID + structured JSON logging + latency metrics
@@ -80,10 +87,11 @@ export function createApp() {
     next();
   });
 
-  // Sync KB index to SQL metadata table on startup
-  const initIdx = ragIndex.reindex();
-  runStore.syncKbDocs(ragIndex.getDocs());
-  logger.info('rag.indexed', initIdx);
+  // Sync KB index to SQL metadata table on startup (async for PDF/DOCX parsing)
+  void ragIndex.reindex().then((initIdx) => {
+    runStore.syncKbDocs(ragIndex.getDocs());
+    logger.info('rag.indexed', initIdx);
+  });
 
   // Liveness, Readiness & Prometheus Metrics
   app.get('/health', (_req, res) => {
@@ -299,15 +307,21 @@ export function createApp() {
       next();
     },
     upload.single('file'),
-    (req, res, next) => {
+    async (req, res, next) => {
       try {
-        if (!req.file) throw new ValidationError('No file uploaded');
+        if (!req.file) throw new ValidationError('Please choose a file to upload.');
         const safeName = req.file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
-        if (!/\.(md|txt|csv|xlsx)$/i.test(safeName)) {
-          throw new ValidationError('Supported formats: .md, .txt, .csv, .xlsx');
+        if (!isSupportedKbFile(safeName)) {
+          throw new ValidationError(
+            `Unsupported file type. Supported formats: ${SUPPORTED_KB_EXTENSIONS.join(', ')}`
+          );
+        }
+        // Validate readability before saving non-spreadsheet binary files (catches image-only PDFs)
+        if (!/\.(md|txt|csv|tsv|xlsx|xls)$/i.test(safeName)) {
+          await extractDocumentSections(req.file.buffer, safeName);
         }
         fs.writeFileSync(path.join(KB_DIR, safeName), req.file.buffer);
-        const stats = ragIndex.reindex();
+        const stats = await ragIndex.reindex();
         runStore.syncKbDocs(ragIndex.getDocs());
         const invalidatedKeys = cache.invalidatePrefix('rag:');
         jobQueue.recordAudit('kb.uploaded', req.user?.email || 'local-user', 'kb', safeName, {
@@ -317,13 +331,13 @@ export function createApp() {
         jobQueue.dispatchWebhooks('kb.updated', { fileName: safeName, action: 'upload', ...stats });
         res.json({ ok: true, fileName: safeName, ...stats, invalidatedKeys });
       } catch (err) {
-        next(err);
+        next(err instanceof Error && !('statusCode' in err) ? new ValidationError(err.message) : err);
       }
     }
   );
 
-  app.post('/api/kb/reindex', (_req, res) => {
-    const stats = ragIndex.reindex();
+  app.post('/api/kb/reindex', async (_req, res) => {
+    const stats = await ragIndex.reindex();
     runStore.syncKbDocs(ragIndex.getDocs());
     cache.invalidatePrefix('rag:');
     res.json({ ok: true, ...stats });
@@ -339,13 +353,13 @@ export function createApp() {
       }
       next();
     },
-    (req, res, next) => {
+    async (req, res, next) => {
       try {
         const safeName = path.basename(String(req.params.fileName));
         const target = path.join(KB_DIR, safeName);
         if (!fs.existsSync(target)) throw new NotFoundError(`File "${safeName}"`);
         fs.unlinkSync(target);
-        const stats = ragIndex.reindex();
+        const stats = await ragIndex.reindex();
         runStore.syncKbDocs(ragIndex.getDocs());
         cache.invalidatePrefix('rag:');
         jobQueue.recordAudit('kb.deleted', req.user?.email || 'local-user', 'kb', safeName, stats);
@@ -385,10 +399,12 @@ export function createApp() {
     res.json({ ok });
   });
 
-  app.post('/api/questionnaires/preview', upload.single('file'), (req, res, next) => {
+  app.post('/api/questionnaires/preview', upload.single('file'), async (req, res, next) => {
     try {
       if (!req.file) throw new ValidationError('No file uploaded');
-      const parsed = parseQuestionnaireBuffer(req.file.buffer, req.file.originalname);
+      const parsed = isSupportedSpreadsheetFile(req.file.originalname)
+        ? parseQuestionnaireBuffer(req.file.buffer, req.file.originalname)
+        : await parseQuestionsFromDocument(req.file.buffer, req.file.originalname);
       res.json({
         fileName: req.file.originalname,
         sheetName: parsed.sheetName,
@@ -406,7 +422,9 @@ export function createApp() {
     try {
       if (!req.file) throw new ValidationError('No questionnaire file uploaded');
       const preferredCol = typeof req.body?.questionColumn === 'string' ? req.body.questionColumn : undefined;
-      const parsed = parseQuestionnaireBuffer(req.file.buffer, req.file.originalname, preferredCol);
+      const parsed = isSupportedSpreadsheetFile(req.file.originalname)
+        ? parseQuestionnaireBuffer(req.file.buffer, req.file.originalname, preferredCol)
+        : await parseQuestionsFromDocument(req.file.buffer, req.file.originalname);
       const run = await startQuestionnaireRun({
         fileName: req.file.originalname,
         sheetName: parsed.sheetName,
@@ -572,7 +590,7 @@ export function createApp() {
             });
             const outName = `approved_${finalized.id}_${today}.csv`;
             fs.writeFileSync(path.join(KB_DIR, outName), header + lines.join('\n'), 'utf-8');
-            ragIndex.reindex();
+            await ragIndex.reindex();
             runStore.syncKbDocs(ragIndex.getDocs());
             cache.invalidatePrefix('rag:');
             finalized = { ...finalized, committedToKbCount: approvedRows.length };

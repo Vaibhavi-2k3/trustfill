@@ -5,6 +5,7 @@ import { createApp, registerQueueHandlers } from '../server/app.js';
 import { cache } from '../server/cache.js';
 import { closeDb, initDb } from '../server/db.js';
 import { jobQueue } from '../server/queue.js';
+import { ragIndex } from '../server/rag.js';
 
 process.env.NODE_ENV = 'test';
 
@@ -40,6 +41,7 @@ before(async () => {
   initDb(':memory:');
   registerQueueHandlers();
   const app = createApp();
+  await ragIndex.reindex();
   await new Promise<void>((resolve) => {
     server = app.listen(0, '127.0.0.1', () => {
       const addr = server.address();
