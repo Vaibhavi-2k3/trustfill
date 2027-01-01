@@ -1,0 +1,54 @@
+services:
+  app:
+    build: .
+    container_name: trustfill-app
+    ports:
+      - "3001:3001"
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DB_PATH: /app/data/storage/trustfill.sqlite
+      DATABASE_URL: postgresql://trustfill:trustfill@postgres:5432/trustfill
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: change-me-in-production
+      WEBHOOK_SECRET: whsec_change_me_in_production
+    volumes:
+      - trustfill_data:/app/data/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: trustfill-postgres
+    environment:
+      POSTGRES_USER: trustfill
+      POSTGRES_PASSWORD: trustfill
+      POSTGRES_DB: trustfill
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./db/postgres_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trustfill"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: trustfill-redis
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+
+volumes:
+  trustfill_data:
+  pg_data:
+  redis_data:

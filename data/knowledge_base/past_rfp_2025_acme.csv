@@ -1,0 +1,9 @@
+question,answer,category,approved_date,source_policy,policy_version
+"Are you SOC 2 certified?","Yes, CloudVault AI has completed a SOC 2 Type I attestation covering security controls as of Q4 2025. Report available under NDA.","Compliance","2025-11-12","pol-sec-001","1.4"
+"How long do you retain application and security logs?","Application and security logs are retained for 90 days in hot storage and archived for 1 year for audit purposes.","Data Retention","2025-11-12","pol-sec-001","1.4"
+"What is your breach notification SLA?","In the event of a confirmed security breach affecting customer data, CloudVault AI notifies affected customers within 72 hours of confirmation.","Incident Response","2025-11-12","pol-sec-001","1.4"
+"How much advance notice do you give before adding subprocessors?","CloudVault AI provides 14 days advance written notice before adding a new subprocessor.","Privacy & Subprocessors","2025-11-12","dpa-001","2.2"
+"Do you encrypt data at rest and in transit?","Yes, data at rest is encrypted with AES-256 via AWS KMS and data in transit uses TLS 1.3 (minimum TLS 1.2).","Encryption","2025-11-12","pol-sec-001","1.4"
+"Do you support SAML 2.0 SSO and SCIM?","Yes, Enterprise plans support SAML 2.0 SSO (Okta, Entra ID, Google Workspace) and SCIM 2.0 provisioning.","Access Control","2025-11-12","pol-sec-001","1.4"
+"Do you train AI models on customer data?","No, CloudVault AI does not use customer data, documents, or prompts to train AI models.","AI Privacy","2025-11-12","dpa-001","2.2"
+"What are your RPO and RTO targets?","Our Recovery Point Objective (RPO) is 1 hour and Recovery Time Objective (RTO) is 4 hours with daily automated backups.","Business Continuity","2025-11-12","arch-001","1.8"
